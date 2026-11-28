@@ -56,15 +56,12 @@ h1{font-size:clamp(26px,5.5vw,35px);color:#f2d294;margin:8px auto 18px;line-heig
 // base URL (not a private HTTP URL). Confirm the receiver's accepted request route first.
 
 
-const BOARDGAME_TV_HTTPS_BASE = 'https://joey.tail932da5.ts.net';
 
 
 const NFC_TRACKER_URL = 'https://script.google.com/macros/s/AKfycbw4G-LoqtK3mFbHkCR3uQ5WmD8bmTopmjh1d7QYqmybVUwN69qtv9CUDuJc2X2gXmKL/exec';
 
-const BOARDGAME_TV_PLAY_PATH = '/play'; // Must match your receiver.py route.
 
 
-const BOARDGAME_TV_RULES_PATH = '/rules'; // Opens a chat on the Game Room computer.
 
 
 const games = {
@@ -11712,7 +11709,7 @@ const query=new URLSearchParams(location.search),base=location.pathname;
 function add(tag,text,cls,parent=root){const e=document.createElement(tag);if(text!==null)e.textContent=text;if(cls)e.className=cls;parent.appendChild(e);return e;}
 
 
-function link(text,params,parent=root,cls='button'){const a=add('a',text,cls,parent);a.href=base+'?'+params;return a;}
+function link(text,params,parent=root,cls='button'){const a=add('a',text,cls,parent);a.href=base+'?'+params+'&legacy=1';return a;}
 
 
 function shelfKey(v){const s=String(v??'').trim().toLowerCase();return s==='top'||s==='top shelf'?'top shelf':s;}
@@ -11782,7 +11779,7 @@ link('← Back to All Games','browse=all');addFooter();
 }
 
 
-function gameView(id){if(expansionParent[id]){location.replace(base+'?game='+encodeURIComponent(expansionParent[id]));return;}
+function gameView(id){if(expansionParent[id]){location.replace(base+'?game='+encodeURIComponent(expansionParent[id])+'&legacy=1');return;}
 
 
 const g=games[id];if(!g){title.textContent='Game Not Found';add('p','This BGG ID is not in the current workbook.');return;}
@@ -11815,8 +11812,7 @@ add('div',rank===0?'Not Played Yet':rank===null?'Ranking Not Assigned':'Joey’s
 const championSection=add('section',null,'champions');
 add('h2','🏆 Top Champions','group-title',championSection);
 const championBody=add('div','Loading champions…','champion-grid',championSection);
-const trackerLink=new URL(NFC_TRACKER_URL);trackerLink.searchParams.set('view','game');trackerLink.searchParams.set('bggId',id);trackerLink.searchParams.set('gameName',g.name);
-const quickRecord=add('a','🎲 Track This Game','button');quickRecord.href=trackerLink.toString();quickRecord.target='_blank';quickRecord.rel='noopener noreferrer';
+const quickRecord=add('a','🎲 Track This Game','button');quickRecord.href=rduGameURL(id);
 const addPlayersUrl=new URL(NFC_TRACKER_URL);addPlayersUrl.searchParams.set('view','players');const addPlayersLink=add('a','👥 Add Players','button');addPlayersLink.href=addPlayersUrl.toString();addPlayersLink.target='_blank';addPlayersLink.rel='noopener noreferrer';
 const history=add('p','Game history will appear after you record plays.','champion-history',championSection);
 function retrieveChampions(){
@@ -11854,95 +11850,16 @@ if(validVideo){watch.href=videoUrl;watch.target='_blank';watch.rel='noopener nor
 else {watch.removeAttribute('href');watch.setAttribute('aria-disabled','true');watch.style.opacity='.55';watch.title='No tutorial link is listed for this game';}
 
 
-async function sendToGameRoom(path, mediaUrl, button) {
-
-
-  const baseUrl = BOARDGAME_TV_HTTPS_BASE.trim().replace(/\/$/, '');
-
-
-  if (!baseUrl) { alert('The Game Room computer address has not been set.'); return; }
-
-
-  const originalLabel = button.textContent;
-
-
-  button.disabled = true;
-
-
-  button.textContent = 'Connecting to Game Room…';
-
-
-  const controller = new AbortController();
-
-
-  const timeout = setTimeout(() => controller.abort(), 12000);
-
-
-  try {
-
-
-    const response = await fetch(baseUrl + path, {
-
-
-      method:'POST', mode:'cors', headers:{'Content-Type':'application/json'},
-
-
-      body:JSON.stringify({url:mediaUrl}), signal:controller.signal
-
-
-    });
-
-
-    if (!response.ok) throw new Error('Receiver returned HTTP '+response.status);
-
-
-    // The remote receiver is responsible for launching Chrome on the Game Room laptop.
-
-
-  } catch (error) {
-
-
-    const detail=error.name==='AbortError'?'The receiver did not respond within 12 seconds.':(error.message||String(error));
-
-
-    alert('Game Room computer did not confirm the command.\n\n'+detail+'\n\nConfirm receiver.py is running and Tailscale Serve points to this laptop: '+baseUrl);
-
-
-  } finally {
-
-
-    clearTimeout(timeout);button.disabled=false;button.textContent=originalLabel;
-
-
-  }
-
-
-}
-
-
-const tv=add('button','Play on Game Room TV','button');tv.type='button';
-
-
-if(validVideo){tv.onclick=()=>sendToGameRoom(BOARDGAME_TV_PLAY_PATH,videoUrl,tv);}
-
-
-else {tv.disabled=true;tv.title='No tutorial link is listed for this game';}
-
-
+// Compatibility view: open authenticated room controls on the main site.
+const tv=add('a','Play on Game Room TV','button');
+tv.href=rduGameURL(id);
 const chatUrl=(typeof gameRulesChats[id]==='string'?gameRulesChats[id].trim():'');
-
-
 const hasRules=/^https:\/\/chatgpt\.com\//i.test(chatUrl)&&!chatUrl.includes('local-chatgpt%3A');
-
-// Opens the existing game-specific AI rules chat on the phone or computer in use.
 const localRules=add('a','AI Rules on This Device','button');
 if(hasRules){localRules.href=chatUrl;localRules.target='_blank';localRules.rel='noopener noreferrer';}
-else {localRules.removeAttribute('href');localRules.setAttribute('aria-disabled','true');localRules.style.opacity='.55';localRules.title='No AI Rules chat link is listed for this game';}
-
-// Sends that same chat to the Game Room PC through the existing receiver.
-const remoteRules=add('button','AI Rules on Game Room PC','button');remoteRules.type='button';
-if(hasRules){remoteRules.onclick=()=>sendToGameRoom(BOARDGAME_TV_RULES_PATH,chatUrl,remoteRules);}
-else {remoteRules.disabled=true;remoteRules.title='No AI Rules chat link is listed for this game';}
+else {localRules.setAttribute('aria-disabled','true');localRules.style.opacity='.55';}
+const remoteRules=add('a','AI Rules on Game Room PC','button');
+remoteRules.href=rduGameURL(id);
 
 const bgg=add('a','Board Game Geek Info','button');
 
@@ -11972,8 +11889,21 @@ root.appendChild(hero); // Personal photo and ranking at bottom of game page.
 }
 
 
-if(query.has('game'))gameView(query.get('game'));
-
+// Keep the original NFC address and send its game ID to the canonical site.
+function rduGameURL(id){
+  const destination=new URL('https://rdugamenight.com/');
+  destination.searchParams.set('bgg',id);
+  return destination.href;
+}
+const legacyGameID=query.get('game');
+if(legacyGameID&&/^\d+$/.test(legacyGameID)&&Object.prototype.hasOwnProperty.call(games,legacyGameID)){
+  if(query.get('legacy')!=='1'&&/^https?:$/.test(location.protocol))location.replace(rduGameURL(legacyGameID));
+  else gameView(legacyGameID);
+}else if(query.has('game')){
+  add('h1','Game unavailable');
+  const library=add('a','Open the RDU Gaming Game Library','button');
+  library.href='https://rdugamenight.com/';
+}
 
 else if(query.has('tracker'))trackerView(query.get('tracker'));
 else if(query.get('browse')==='all')allGames();
